@@ -1,0 +1,342 @@
+#
+# Copyright (C) 2025 pdnguyen of HCMC University of Technology VNU-HCM.
+# All rights reserved.
+# This file is part of the CO3093/CO3094 course.
+#
+# WeApRous release
+#
+# The authors hereby grant to Licensee personal permission to use
+# and modify the Licensed Source Code for the sole purpose of studying
+# while attending the course
+#
+
+"""
+daemon.httpadapter
+~~~~~~~~~~~~~~~~~
+
+This module provides a http adapter object to manage and persist 
+http settings (headers, bodies). The adapter supports both
+raw URL paths and RESTful route definitions, and integrates with
+Request and Response objects to handle client-server communication.
+"""
+
+from .request import Request
+from .response import Response
+from .dictionary import CaseInsensitiveDict
+
+class HttpAdapter:
+    """
+    A mutable :class:`HTTP adapter <HTTP adapter>` for managing client connections
+    and routing requests.
+
+    The `HttpAdapter` class encapsulates the logic for receiving HTTP requests,
+    dispatching them to appropriate route handlers, and constructing responses.
+    It supports RESTful routing via hooks and integrates with :class:`Request <Request>` 
+    and :class:`Response <Response>` objects for full request lifecycle management.
+
+    Attributes:
+        ip (str): IP address of the client.
+        port (int): Port number of the client.
+        conn (socket): Active socket connection.
+        connaddr (tuple): Address of the connected client.
+        routes (dict): Mapping of route paths to handler functions.
+        request (Request): Request object for parsing incoming data.
+        response (Response): Response object for building and sending replies.
+    """
+
+    __attrs__ = [
+        "ip",
+        "port",
+        "conn",
+        "connaddr",
+        "routes",
+        "request",
+        "response",
+    ]
+
+    def __init__(self, ip, port, conn, connaddr, routes):
+        """
+        Initialize a new HttpAdapter instance.
+
+        :param ip (str): IP address of the client.
+        :param port (int): Port number of the client.
+        :param conn (socket): Active socket connection.
+        :param connaddr (tuple): Address of the connected client.
+        :param routes (dict): Mapping of route paths to handler functions.
+        """
+
+        #: IP address.
+        self.ip = ip
+        #: Port.
+        self.port = port
+        #: Connection
+        self.conn = conn
+        #: Conndection address
+        self.connaddr = connaddr
+        #: Routes
+        self.routes = routes
+        #: Request
+        self.request = Request()
+        #: Response
+        self.response = Response()
+    
+    # **AUTHENTICATION HANDLING (Task 1A & 1B)**
+        
+    def _is_authenticated(self, req):
+        """Check if request has valid authentication cookie"""
+        if not req.cookies:
+            return False
+        # Case-insensitive cookie check
+        auth_val = req.cookies.get('auth')
+        return auth_val and auth_val.lower() == 'true'
+    
+    # Send 401 Unauthorized response
+    def _send_unauthorized(self, conn, req, resp):
+        """Task 1: Send 401 response"""
+        resp.status_code = 401
+        req.path = '/401.html'
+        conn.sendall(resp.build_response(req))
+        conn.close()
+
+    def _process_hook(self, conn, req, resp):
+        """Task 2: Process WebApp Hooks (Dynamic Routes)"""
+        if req.hook and callable(req.hook):
+            print("[HttpAdapter] Processing Hook: {} {}".format(req.method, req.path))
+            try:
+                # Call the hook function from WeApRous
+                result = req.hook(headers=req.headers, body=req.body, cookies=req.cookies)
+                
+                if result:
+                    # Map result to Response object
+                    resp.status_code = result.get('status_code', 200)
+                    resp.set_cookies = result.get('set_cookies', None)
+                    
+                    # If body is present, send JSON/Text response immediately
+                    if 'body' in result:
+                        resp.body = result.get('body')
+                        resp_headers = result.get('headers', {'Content-Type': 'application/json'})
+                        
+                        # Manual construction for API response (Task 2 APIs)
+                        header_lines = [f"{k}: {v}" for k, v in resp_headers.items()]
+                        if resp.set_cookies:
+                            for k, v in resp.set_cookies.items():
+                                header_lines.append(f"Set-Cookie: {k}={v}; Path=/; HttpOnly")
+                        
+                        response_str = (
+                            f"HTTP/1.1 {resp.status_code} OK\r\n" +
+                            "\r\n".join(header_lines) + "\r\n" +
+                            f"Content-Length: {len(resp.body.encode('utf-8'))}\r\n" +
+                            "Connection: close\r\n\r\n" +
+                            f"{resp.body}"
+                        )
+                        conn.sendall(response_str.encode('utf-8'))
+                        conn.close()
+                        return True # Hook handled everything
+                    
+                    # If only path changed (Internal Redirect)
+                    if 'path' in result:
+                        req.path = result.get('path')
+            except Exception as e:
+                print("[HttpAdapter] Hook Error: {}".format(e))
+        return False
+    
+    def _handle_login(self, conn, req, resp):
+        """Task 1A: Handle Login Logic"""
+        if req.method == 'POST' and '/login' in req.path:
+            # Simple form data parsing
+            credentials = {}
+            if req.body:
+                for pair in req.body.split('&'):
+                    if '=' in pair:
+                        key, val = pair.split('=', 1)
+                        credentials[key] = val.replace('+', ' ').replace('%20', ' ')
+            
+            # Hardcoded Check
+            if credentials.get('username') == 'admin' and credentials.get('password') == 'password':
+                resp.status_code = 200
+                resp.set_cookies = {'auth': 'true'}
+                req.path = '/index.html'
+            else:
+                self._send_unauthorized(conn, req, resp)
+                return True # Request handled (as error)
+        return False
+    
+    def _handle_access_control(self, conn, req, resp):
+        """Task 1B: Protect Index Page"""
+        if req.method == 'GET' and (req.original_path == '/' or req.original_path == '/index.html'):
+            if self._is_authenticated(req):
+                req.path = '/index.html'
+                resp.status_code = 200
+            else:
+                self._send_unauthorized(conn, req, resp)
+                return True # Request handled (as error)
+        return False
+
+    def _handle_logout(self, req, resp):
+        """Helper: Handle Logout"""
+        if req.method == 'POST' and '/logout' in req.path:
+            resp.status_code = 401 # Redirect to login/error page effectively
+            req.path = '/logout.html' # Or login.html
+            resp.set_cookies = {'auth': 'false'} # Revoke cookie
+    
+
+    def handle_client(self, conn, addr, routes):
+        """
+        Handle an incoming client connection.
+
+        This method reads the request from the socket, prepares the request object,
+        invokes the appropriate route handler if available, builds the response,
+        and sends it back to the client.
+
+        :param conn (socket): The client socket connection.
+        :param addr (tuple): The client's address.
+        :param routes (dict): The route mapping for dispatching requests.
+        """
+
+        # Connection handler.
+        self.conn = conn        
+        # Connection address.
+        self.connaddr = addr
+        # Request handler
+        req = self.request
+        # Response handler
+        resp = self.response
+
+        # Handle the request
+        msg = conn.recv(1024).decode()
+        req.prepare(msg, routes)
+
+        # Handle request hook
+        #if req.hook:
+            #print("[HttpAdapter] hook in route-path METHOD {} PATH {}".format(req.hook._route_path,req.hook._route_methods))
+            #req.hook(headers = "bksysnet",body = "get in touch")
+            #
+            # TODO: handle for App hook here
+            #
+        if self._process_hook(conn, req, resp):
+            return # Hook handled everything
+        
+        # Task 1A: Login handling
+        if self._handle_login(conn, req, resp):
+            if resp.status_code != 200:
+                return # Login failed, response already sent
+            
+        # Access Control (Task 1B)
+        if self._handle_access_control(conn, req, resp):
+            return
+        # Logout handling
+        self._handle_logout(req, resp)
+        
+        # Build response
+        resp_bytes = resp.build_response(req)
+        #print(response)
+        conn.sendall(resp_bytes)
+        conn.close()
+
+    @property
+    def extract_cookies(self, req, resp):
+        """
+        Build cookies from the :class:`Request <Request>` headers.
+
+        :param req:(Request) The :class:`Request <Request>` object.
+        :param resp: (Response) The res:class:`Response <Response>` object.
+        :rtype: cookies - A dictionary of cookie key-value pairs.
+        """
+        cookies = {}
+        for header in req.headers:
+            if header.startswith("Cookie:"):
+                cookie_str = header.split(":", 1)[1].strip()
+                for pair in cookie_str.split(";"):
+                    key, value = pair.strip().split("=")
+                    cookies[key] = value
+        return cookies
+
+    def build_response(self, req, resp):
+        """Builds a :class:`Response <Response>` object 
+
+        :param req: The :class:`Request <Request>` used to generate the response.
+        :param resp: The  response object.
+        :rtype: Response
+        """
+        response = Response()
+
+        # Set encoding.
+        response.raw = resp
+        response.reason = response.raw.reason
+
+        if isinstance(req.url, bytes):
+            response.url = req.url.decode("utf-8")
+        else:
+            response.url = req.url
+
+        # Add new cookies from the server.
+        response.cookies = self.extract_cookies(req)
+
+        # Give the Response some context.
+        response.request = req
+        response.connection = self
+
+        return response
+
+    # def get_connection(self, url, proxies=None):
+        # """Returns a url connection for the given URL. 
+
+        # :param url: The URL to connect to.
+        # :param proxies: (optional) A Requests-style dictionary of proxies used on this request.
+        # :rtype: int
+        # """
+
+        # proxy = select_proxy(url, proxies)
+
+        # if proxy:
+            # proxy = prepend_scheme_if_needed(proxy, "http")
+            # proxy_url = parse_url(proxy)
+            # if not proxy_url.host:
+                # raise InvalidProxyURL(
+                    # "Please check proxy URL. It is malformed "
+                    # "and could be missing the host."
+                # )
+            # proxy_manager = self.proxy_manager_for(proxy)
+            # conn = proxy_manager.connection_from_url(url)
+        # else:
+            # # Only scheme should be lower case
+            # parsed = urlparse(url)
+            # url = parsed.geturl()
+            # conn = self.poolmanager.connection_from_url(url)
+
+        # return conn
+
+
+    def add_headers(self, request):
+        """
+        Add headers to the request.
+
+        This method is intended to be overridden by subclasses to inject
+        custom headers. It does nothing by default.
+
+        
+        :param request: :class:`Request <Request>` to add headers to.
+        """
+        pass
+
+    def build_proxy_headers(self, proxy):
+        """Returns a dictionary of the headers to add to any request sent
+        through a proxy. 
+
+        :class:`HttpAdapter <HttpAdapter>`.
+
+        :param proxy: The url of the proxy being used for this request.
+        :rtype: dict
+        """
+        headers = {}
+        #
+        # TODO: build your authentication here
+        #       username, password =...
+        # we provide dummy auth here
+        #
+        username, password = ("user1", "password")
+
+        if username:
+            headers["Proxy-Authorization"] = (username, password)
+
+        return headers

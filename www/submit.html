@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+    <title>Submit info</title>
+
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-type" content="text/html; charset=utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="css/styles.css" />
+</head>
+
+<body style="margin:0; height:100vh; display:flex; justify-content:center; align-items:center;">
+
+<div style="display:flex; flex-direction:column; align-items:center; gap:20px;">
+
+    <div>
+        <form method="POST" action="/submit-info" style="display:flex; flex-direction:column; align-items:center; gap:10px;">
+            Please enter username: <input name="username" type="text"><br>
+            Choose your port to listen: <input name="port" type="text"><br>
+            <input type="submit" value="Submit" style="padding:8px 16px;">
+        </form>
+    </div>
+
+    <div>
+        <form action="/logout" method="POST">
+            <button type="submit" style="padding:8px 16px;">Logout</button>
+        </form>
+    </div>
+
+</div>
+
+</body>
+</html>

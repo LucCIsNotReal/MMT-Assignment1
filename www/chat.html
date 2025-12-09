@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P2P Chat</title>
+    <link rel="stylesheet" href="css/chat.css" />
+</head>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="user-list-panel">
+            
+            <div class="user-list-header">
+                <span>Online Users</span>
+                <button id="reload-btn" title="Reload List">&#x21bb;</button>
+            </div>
+            <div class="user-list" id="user-list"></div>
+
+            <div class="user-list-header" style="margin-top: 15px;">
+                <span>Group Channels</span>
+                <button id="reload-channel-btn" title="Reload Channels">&#x21bb;</button>
+            </div>
+            <div class="user-list" id="channel-list">
+                </div>
+            <div class="create-channel-box">
+                <input type="text" id="new-channel-name" placeholder="Channel name" style="flex-grow: 1;">
+                <button id="create-channel-btn">Create</button>
+            </div>
+            </div> <div class="chat-panel">
+            <div class="chat-messages" id="chat-messages"></div>
+            <div class="message-input-area">
+                <input type="text" id="message-input" placeholder="Text message...">
+                <button id="send-button">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const userListDiv = document.getElementById('user-list');
+            const reloadBtn = document.getElementById('reload-btn');
+            const sendBtn = document.getElementById('send-button');
+            const messageInput = document.getElementById('message-input');
+            const chatMessagesDiv = document.getElementById('chat-messages');
+            const channelListDiv = document.getElementById('channel-list');
+            const reloadChannelBtn = document.getElementById('reload-channel-btn');
+            const createChannelBtn = document.getElementById('create-channel-btn');
+            const newChannelNameInput = document.getElementById('new-channel-name');
+
+            let selectedUsername = null; 
+            let selectedChannel = null;
+            
+            function addMessageToChat(sender, message, messageType) {
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `message ${messageType}`;
+                if (messageType === 'sent') {
+                    msgDiv.innerHTML = `${message}`;
+                } else if (messageType === 'received') {
+                    msgDiv.innerHTML = `<strong>${sender}:</strong> ${message}`;
+                } else {
+                    msgDiv.textContent = message;
+                }
+                chatMessagesDiv.appendChild(msgDiv);
+                chatMessagesDiv.scrollTop = chatMessagesDiv.scrollHeight;
+            }
+
+            async function fetchUserList() {
+                userListDiv.innerHTML = '<div class="loading">Loading...</div>';
+                try {
+                    await fetch('/update-cache-now');
+                    const response = await fetch('/get-list');
+                    if (!response.ok) throw new Error(`HTTP error! ${response.status}`);
+                    const data = await response.json(); 
+                    const peers = data.peers || {};
+                    userListDiv.innerHTML = ''; 
+                    let count = 0;
+                    for (const username in peers) {
+                        if (peers.hasOwnProperty(username)) {
+                            const peer = peers[username];
+                            const userElement = document.createElement('div');
+                            userElement.className = 'user-item';
+                            userElement.textContent = `${username} (${peer.ip}:${peer.port})`;
+                            userElement.dataset.username = username;
+                            
+                            userElement.addEventListener('click', () => {
+                                document.querySelectorAll('.user-item.selected').forEach(el => {
+                                    el.classList.remove('selected');
+                                });
+                                userElement.classList.add('selected');
+                                selectedUsername = username;
+                                selectedChannel = null;
+                                addMessageToChat(null, `You are texting with ${username}.`, 'system');
+                                messageInput.focus();
+                            });
+                            
+                            userListDiv.appendChild(userElement);
+                            count++;
+                        }
+                    }
+                    if (count === 0) {
+                        userListDiv.innerHTML = '<div class="loading">No other peers online.</div>';
+                    }
+                } catch (error) {
+                    console.error('Error fetching peer list:', error);
+                    userListDiv.innerHTML = `<div class="loading" style="color: red;">Error: ${error.message}</div>`;
+                }
+            }
+
+            reloadBtn.addEventListener('click', fetchUserList);
+            fetchUserList();
+            addMessageToChat(null, 'Welcome! Press "Reload List" to see active users.', 'system');
+            
+            async function fetchChannelList() {
+                channelListDiv.innerHTML = '<div class="loading">Loading...</div>';
+                try {
+                    await fetch('/update-cache-now'); 
+                    const response = await fetch('/get-channel-list-api');
+                    if (!response.ok) throw new Error(`HTTP error! ${response.status}`);
+                    const data = await response.json(); 
+                    const channels = data.channels || {};
+                    channelListDiv.innerHTML = '';
+                    let count = 0;
+                    for (const channelName in channels) {
+                        const members = channels[channelName];
+                        const channelElement = document.createElement('div');
+                        channelElement.className = 'user-item'; 
+                        channelElement.textContent = `${channelName} (${members.length} members)`;
+                        channelElement.dataset.channel = channelName;
+                        channelElement.addEventListener('click', async () => { 
+                            try {
+                                const response = await fetch('/create-channel', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        channel_name: channelName 
+                                    })
+                                });
+                                
+                                const result = await response.json();
+                                
+                                if (result.status !== 'success') {
+                                    throw new Error(result.message || 'Cannot join channel');
+                                }
+                                document.querySelectorAll('.user-item.selected').forEach(el => {
+                                    el.classList.remove('selected');
+                                });
+                                channelElement.classList.add('selected');
+                                selectedChannel = channelName; 
+                                selectedUsername = null;     
+                                addMessageToChat(null, `You joined channel ${channelName}.`, 'system');
+                                messageInput.focus();
+                                
+                                fetchChannelList();
+
+                            } catch (error) { 
+                                document.querySelectorAll('.user-item.selected').forEach(el => {
+                                    el.classList.remove('selected');
+                                });
+                                channelElement.classList.add('selected');
+                                selectedChannel = channelName; 
+                                selectedUsername = null;     
+                                addMessageToChat(null, `You joined channel ${channelName}.`, 'system');
+                                messageInput.focus();
+                            }
+                        });
+                        
+                        channelListDiv.appendChild(channelElement);
+                        count++;
+                    }
+                    if (count === 0) {
+                        channelListDiv.innerHTML = '<div class="loading">No channels active.</div>';
+                    }
+                } catch (error) {
+                    console.error('Error fetching channel list:', error);
+                    channelListDiv.innerHTML = `<div class="loading" style="color: red;">Error: ${error.message}</div>`;
+                }
+            }
+
+            async function createChannel() {
+                const channelName = newChannelNameInput.value.trim();
+                if (!channelName) {
+                    alert('Vui lòng nhập tên nhóm');
+                    return;
+                }
+                try {
+                    const response = await fetch('/create-channel', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            channel_name: channelName
+                        })
+                    });
+                    const result = await response.json();
+                    if (result.status !== 'success') {
+                        throw new Error(result.message || 'Create channel error');
+                    }
+                    
+                    addMessageToChat(null, `Channel "${channelName}" created!`, 'system');
+                    newChannelNameInput.value = '';
+                    fetchChannelList(); 
+                } catch (error) {
+                    console.error('Create channel error:', error);
+                    addMessageToChat(null, `Error: ${error.message}`, 'system');
+                }
+            }
+
+            reloadChannelBtn.addEventListener('click', fetchChannelList);
+            createChannelBtn.addEventListener('click', createChannel);
+            fetchChannelList();
+
+            async function sendMessage() {
+                const message = messageInput.value.trim();
+                if (!message) return;
+                
+                if (selectedUsername) {
+                    addMessageToChat('', message, 'sent');
+                    messageInput.value = '';
+                    try {
+                        const response = await fetch('/send-peer', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                username: selectedUsername,
+                                message: message
+                            })
+                        });
+                        const result = await response.json();
+                        if (result.status !== 'sent') {
+                            throw new Error(result.message || 'Send error');
+                        }
+                    } catch (error) {
+                        console.error('Send error:', error);
+                        addMessageToChat(null, `Error: Can not send message. ${error.message}`, 'system');
+                    }
+                } else if (selectedChannel) {
+                    addMessageToChat('', `(to ${selectedChannel}): ${message}`, 'sent');
+                    messageInput.value = '';
+                    try {
+                        const response = await fetch('/broadcast-peer', { 
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                channel_name: selectedChannel, 
+                                message: message
+                            })
+                        });
+                        const result = await response.json();
+                        if (result.status !== 'success') {
+                            throw new Error(result.message || 'Broadcast error');
+                        }
+                    } catch (error) {
+                        console.error('Broadcast error:', error);
+                        addMessageToChat(null, `Error: Can not broadcast. ${error.message}`, 'system');
+                    }
+                } else {
+                    addMessageToChat(null, 'Error: Choose a user or channel to chat!', 'system');
+                    return;
+                }
+            }
+
+            sendBtn.addEventListener('click', sendMessage);
+            messageInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendMessage();
+                }
+            });
+
+            async function pollForMessages() {
+                try {
+                    const response = await fetch('/get-new-messages');
+                    if (!response.ok) return;
+                    const messages = await response.json();
+
+                    if (messages.length > 0) {
+                        messages.forEach(msg => {
+                            if (msg.from === selectedUsername) {
+                                addMessageToChat(msg.from, msg.message, 'received');
+                            } else if (selectedChannel && msg.from.includes(`(${selectedChannel})`)) {
+                                addMessageToChat(msg.from.split(' ')[0], msg.message, 'received');
+                            } else {
+                                addMessageToChat(null, `You had new message from ${msg.from}!`, 'system');
+                            }
+                        });
+                    }
+                } catch (error) {
+                    console.warn('Polling error:', error);
+                }
+            }
+            setInterval(pollForMessages, 2000); 
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,234 @@
+body, html {
+    height: 100%;
+    margin: 0;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background-color: #2380cc;
+    color: #ebdbb2;
+    font-size: 18px;
+}
+
+.chat-container {
+    display: flex;
+    height: 100vh;
+    border: 2px solid #665c54;
+}
+
+.user-list-panel {
+    width: 280px;
+    background-color: #2987df;
+    border-right: 2px solid #2987df;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 15px rgba(0,0,0,0.4);
+}
+
+.user-list-header {
+    padding: 18px;
+    font-weight: bold;
+    font-size: 1.3em;
+    border-bottom: 2px solid #ffffff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #000000;
+}
+
+#reload-btn,
+#reload-button {
+    padding: 8px 14px;
+    cursor: pointer;
+    border: 2px solid #000000;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: #000000;
+    font-weight: bold;
+    transition: all 0.2s ease-in-out;
+}
+#reload-btn:hover,
+#reload-button:hover {
+    background-color: #5db1ff;
+    color: #282828;
+    border-color: #fabd2f;
+}
+
+.user-list {
+    flex-grow: 1;
+    overflow-y: auto;
+}
+.user-item {
+    padding: 14px 18px;
+    border-bottom: 2px solid #ffffff;
+    cursor: pointer;
+    font-size: 1.05em;
+    color: #ebdbb2;
+}
+.user-item:hover {
+    background-color: #504945;
+}
+.user-item.selected {
+    background-color: #b8bb26;
+    color: #282828;
+    font-weight: bold;
+}
+
+.sidebar-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 15px;
+    border-top: 2px solid #665c54;
+    background-color: #3c3836;
+}
+.sidebar-buttons button {
+    padding: 10px 14px;
+    font-size: 1em;
+    font-weight: bold;
+    background-color: #504945;
+    color: #ebdbb2;
+    border: 2px solid #bdae93;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+}
+.sidebar-buttons button:hover {
+    background-color: #b8bb26;
+    color: #282828;
+    border-color: #fabd2f;
+}
+
+.chat-panel {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    background-color: #ffffff;
+}
+
+.chat-messages {
+    flex-grow: 1;
+    padding: 25px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.message-input-area {
+    display: flex;
+    padding: 14px;
+    border-top: 2px solid #545f66;
+    background-color: #3c3836;
+}
+#message-input {
+    flex-grow: 1;
+    padding: 12px;
+    border: 2px solid #7c6f64;
+    border-radius: 25px;
+    margin-right: 12px;
+    background-color: #282828;
+    color: #ebdbb2;
+    font-size: 1.1em;
+}
+#message-input:focus {
+    border-color: #fabd2f;
+    outline: none;
+}
+
+#send-button {
+    padding: 12px 25px;
+    border: 2px solid #bdae93;
+    background-color: #458588;
+    color: #ebdbb2;
+    border-radius: 25px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+}
+#send-button:hover {
+    background-color: #83a598;
+    border-color: #fabd2f;
+}
+
+.message {
+    padding: 10px 16px;
+    margin-bottom: 10px;
+    border-radius: 20px;
+    max-width: 70%;
+    word-wrap: break-word;
+    font-size: 1.05em;
+    border: 2px solid transparent;
+}
+.message.system {
+    font-style: italic;
+    color: #282828;
+    text-align: center;
+    background-color: transparent;
+    align-self: center;
+}
+.message.sent {
+    background-color: #458588;
+    color: #ebdbb2;
+    align-self: flex-end;
+    border-color: #665c54;
+}
+.message.received {
+    background-color: #8ec07c;
+    color: #3c3836;
+    align-self: flex-start;
+    border-color: #665c54;
+}
+
+.loading {
+    text-align: center;
+    color: #bdae93;
+    padding: 10px;
+    font-style: italic;
+}
+
+#create-channel-btn,
+#reload-channel-btn {
+    padding: 8px 12px;
+    cursor: pointer;
+    border: 2px solid #bdae93;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: #000000;
+    font-weight: bold;
+    transition: all 0.2s ease-in-out;
+}
+#create-channel-btn:hover,
+#reload-channel-btn:hover {
+    background-color: #5db1ff;
+    color: #282828;
+    border-color: #fabd2f;
+}
+
+.create-channel-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16.5px 15px;
+    border-top: 2px solid #ffffff;
+    background-color: #2987df;
+}
+
+#create-channel-btn {
+    font-size: 1em;
+    font-weight: bold;
+    border-radius: 8px;
+    background-color: #70aeff;
+    flex-shrink: 0;
+}
+
+#new-channel-name {
+    flex-grow: 1;
+    padding: 10px;
+    border: 2px solid #7c6f64;
+    border-radius: 8px;
+    background-color: #ffffff;
+    color: #ebdbb2;
+    font-size: 1.05em;
+    min-width: 0;
+}
+#new-channel-name:focus {
+    border-color: #fabd2f;
+    outline: none;
+}
